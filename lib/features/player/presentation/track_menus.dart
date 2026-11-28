@@ -59,7 +59,7 @@ class SubtitleMenu extends ConsumerWidget {
 const _speedPresets = [0.50, 0.60, 0.75, 0.85, 1.00, 1.25, 1.50];
 
 String _speedLabel(double speed) {
-  if (speed == 1.0) return '1×';
+  if ((speed - 1.0).abs() < 0.005) return '1×';
   return '${speed.toStringAsFixed(2)}×';
 }
 
