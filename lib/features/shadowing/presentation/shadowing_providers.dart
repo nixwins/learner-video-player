@@ -1,0 +1,130 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:speech_to_text/speech_to_text.dart';
+import 'package:learner_video_player/features/shadowing/domain/accuracy_scorer.dart';
+
+enum ShadowingPhase { idle, listening, result }
+
+class ShadowingState {
+  final ShadowingPhase phase;
+  final String targetText;
+  final String liveTranscript;
+  final List<ScoredWord> scored;
+  final double accuracy;
+  final String? errorMessage;
+
+  const ShadowingState({
+    this.phase = ShadowingPhase.idle,
+    this.targetText = '',
+    this.liveTranscript = '',
+    this.scored = const [],
+    this.accuracy = 0.0,
+    this.errorMessage,
+  });
+
+  ShadowingState copyWith({
+    ShadowingPhase? phase,
+    String? targetText,
+    String? liveTranscript,
+    List<ScoredWord>? scored,
+    double? accuracy,
+    String? errorMessage,
+  }) => ShadowingState(
+    phase: phase ?? this.phase,
+    targetText: targetText ?? this.targetText,
+    liveTranscript: liveTranscript ?? this.liveTranscript,
+    scored: scored ?? this.scored,
+    accuracy: accuracy ?? this.accuracy,
+    errorMessage: errorMessage,
+  );
+}
+
+class _ShadowingOpenNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void toggle() => state = !state;
+  void close() => state = false;
+}
+
+final shadowingOpenProvider = NotifierProvider<_ShadowingOpenNotifier, bool>(
+  _ShadowingOpenNotifier.new,
+);
+
+class ShadowingNotifier extends AsyncNotifier<ShadowingState> {
+  final _stt = SpeechToText();
+  bool _sttReady = false;
+
+  @override
+  Future<ShadowingState> build() async {
+    _sttReady = await _stt.initialize(onError: (_) {});
+    ref.onDispose(() => _stt.cancel());
+    return const ShadowingState();
+  }
+
+  void setTarget(String text) {
+    final current = state.value ?? const ShadowingState();
+    if (current.phase == ShadowingPhase.idle ||
+        current.phase == ShadowingPhase.result) {
+      state = AsyncData(current.copyWith(
+        targetText: text,
+        phase: ShadowingPhase.idle,
+        liveTranscript: '',
+        scored: const [],
+      ));
+    }
+  }
+
+  Future<void> startListening() async {
+    final current = state.value ?? const ShadowingState();
+    if (!_sttReady) {
+      state = AsyncData(current.copyWith(
+        phase: ShadowingPhase.result,
+        errorMessage:
+            'Speech recognition unavailable. Check System Preferences → Privacy → Speech Recognition.',
+      ));
+      return;
+    }
+    state = AsyncData(current.copyWith(
+      phase: ShadowingPhase.listening,
+      liveTranscript: '',
+      scored: const [],
+      errorMessage: null,
+    ));
+    await _stt.listen(
+      onResult: (result) {
+        final transcript = result.recognizedWords;
+        final scored = scoreAccuracy(transcript, current.targetText);
+        final acc = accuracyScore(scored);
+        state = AsyncData(
+          (state.value ?? const ShadowingState()).copyWith(
+            liveTranscript: transcript,
+            scored: scored,
+            accuracy: acc,
+          ),
+        );
+      },
+      localeId: 'en_US',
+      listenMode: ListenMode.dictation,
+    );
+  }
+
+  Future<void> stopListening() async {
+    await _stt.stop();
+    final current = state.value ?? const ShadowingState();
+    state = AsyncData(current.copyWith(phase: ShadowingPhase.result));
+  }
+
+  void reset() {
+    final current = state.value ?? const ShadowingState();
+    state = AsyncData(current.copyWith(
+      phase: ShadowingPhase.idle,
+      liveTranscript: '',
+      scored: const [],
+      accuracy: 0.0,
+      errorMessage: null,
+    ));
+  }
+}
+
+final shadowingProvider = AsyncNotifierProvider<ShadowingNotifier, ShadowingState>(
+  ShadowingNotifier.new,
+);
