@@ -35,12 +35,33 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   Timer? _hideTimer;
   bool _hasVideo = false;
   bool _controlsVisible = true;
+  StreamSubscription<Duration>? _loopSubscription;
 
   @override
   void dispose() {
     _hideTimer?.cancel();
+    _loopSubscription?.cancel();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  void _startSavedLoop() {
+    _loopSubscription?.cancel();
+    final gateway = ref.read(playerGatewayProvider);
+    Duration? knownDuration;
+    gateway.duration.listen((d) => knownDuration = d);
+    _loopSubscription = gateway.position.listen((position) {
+      final dur = knownDuration ?? Duration.zero;
+      if (dur > Duration.zero &&
+          position >= dur - const Duration(milliseconds: 500)) {
+        gateway.seek(Duration.zero);
+      }
+    });
+  }
+
+  void _stopSavedLoop() {
+    _loopSubscription?.cancel();
+    _loopSubscription = null;
   }
 
   /// Single entry point for files from the picker and from drag-and-drop.
@@ -48,6 +69,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final gateway = ref.read(playerGatewayProvider);
     switch (classifyMedia(path)) {
       case MediaKind.video:
+        _stopSavedLoop();
         await gateway.open(path);
         if (mounted) setState(() => _hasVideo = true);
       case MediaKind.subtitle:
@@ -74,6 +96,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   }
 
   Future<void> _playSaved(LocalSentence sentence) async {
+    _stopSavedLoop();
     await ref
         .read(playerGatewayProvider)
         .open(
@@ -81,7 +104,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
           subtitlePath: sentence.subtitlePath,
           title: sentence.showName,
         );
-    if (mounted) setState(() => _hasVideo = true);
+    if (mounted) {
+      setState(() => _hasVideo = true);
+      _startSavedLoop();
+    }
   }
 
   /// Shows or hides the saved list. It shares the side slot with the
