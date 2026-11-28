@@ -90,6 +90,7 @@ class FakePlayerGateway implements PlayerGateway {
 
   final seekDeltas = <Duration>[];
   final sentenceSeeks = <bool>[];
+  final speedCalls = <double>[];
 
   @override
   Future<void> seekBy(Duration delta) async => seekDeltas.add(delta);
@@ -106,6 +107,12 @@ class FakePlayerGateway implements PlayerGateway {
 
   @override
   Future<void> addExternalSubtitle(String path) async {}
+
+  @override
+  Future<void> setSpeed(double speed) async => speedCalls.add(speed);
+
+  @override
+  Stream<double> get speed => Stream.value(1.0);
 
   @override
   Stream<bool> get playing => const Stream.empty();

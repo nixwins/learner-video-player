@@ -42,6 +42,12 @@ abstract interface class PlayerGateway {
   Future<void> selectSubtitle(String? id);
   Future<void> addExternalSubtitle(String path);
 
+  /// Sets the playback rate. 1.0 is normal speed.
+  Future<void> setSpeed(double speed);
+
+  /// Current playback rate; starts at 1.0.
+  Stream<double> get speed;
+
   Stream<bool> get playing;
   Stream<Duration> get position;
   Stream<Duration> get duration;

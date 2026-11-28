@@ -61,6 +61,7 @@ class MediaKitPlayerGateway implements PlayerGateway {
               .firstWhere((duration) => duration > Duration.zero)
               .timeout(_loadTimeout, onTimeout: () => Duration.zero);
     await _player.open(Media(path));
+    await _player.setRate(1.0);
     if (loaded != null) {
       await loaded;
       await addExternalSubtitle(subtitlePath!);
@@ -163,6 +164,13 @@ class MediaKitPlayerGateway implements PlayerGateway {
   @override
   Future<void> addExternalSubtitle(String path) =>
       _player.setSubtitleTrack(SubtitleTrack.uri(path));
+
+  @override
+  Future<void> setSpeed(double speed) => _player.setRate(speed);
+
+  @override
+  Stream<double> get speed =>
+      _withInitial(_player.state.rate, _player.stream.rate);
 
   @override
   Stream<bool> get playing =>
