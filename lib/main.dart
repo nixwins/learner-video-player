@@ -26,9 +26,7 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   sqfliteFfiInit();
   final library = await SqliteSentenceLibrary.open(
-    await getApplicationSupportDirectory().then(
-      (dir) => Directory('${dir.path}/sentences'),
-    ),
+    await _libraryDirectory(),
     databaseFactoryFfi,
   );
 
@@ -54,4 +52,25 @@ Future<void> main() async {
       child: const LearnerVideoPlayerApp(),
     ),
   );
+}
+
+Future<Directory> _libraryDirectory() async {
+  final home = Platform.environment['HOME'] ?? '';
+  final newDir = Directory('$home/Movies/LearnerVideoPlayer');
+  final oldDir = await getApplicationSupportDirectory().then(
+    (d) => Directory('${d.path}/sentences'),
+  );
+  if (oldDir.existsSync() &&
+      (!newDir.existsSync() || newDir.listSync().isEmpty)) {
+    await newDir.create(recursive: true);
+    await for (final entity in oldDir.list()) {
+      if (entity is File) {
+        await entity.copy(
+          '${newDir.path}${Platform.pathSeparator}${entity.path.split(Platform.pathSeparator).last}',
+        );
+      }
+    }
+    await oldDir.delete(recursive: true);
+  }
+  return newDir;
 }
