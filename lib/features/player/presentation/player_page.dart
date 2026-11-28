@@ -36,20 +36,23 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   bool _hasVideo = false;
   bool _controlsVisible = true;
   StreamSubscription<Duration>? _loopSubscription;
+  StreamSubscription<Duration>? _loopDurationSubscription;
 
   @override
   void dispose() {
     _hideTimer?.cancel();
     _loopSubscription?.cancel();
+    _loopDurationSubscription?.cancel();
     _focusNode.dispose();
     super.dispose();
   }
 
   void _startSavedLoop() {
     _loopSubscription?.cancel();
+    _loopDurationSubscription?.cancel();
     final gateway = ref.read(playerGatewayProvider);
     Duration? knownDuration;
-    gateway.duration.listen((d) => knownDuration = d);
+    _loopDurationSubscription = gateway.duration.listen((d) => knownDuration = d);
     _loopSubscription = gateway.position.listen((position) {
       final dur = knownDuration ?? Duration.zero;
       if (dur > Duration.zero &&
@@ -62,6 +65,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   void _stopSavedLoop() {
     _loopSubscription?.cancel();
     _loopSubscription = null;
+    _loopDurationSubscription?.cancel();
+    _loopDurationSubscription = null;
   }
 
   /// Single entry point for files from the picker and from drag-and-drop.
