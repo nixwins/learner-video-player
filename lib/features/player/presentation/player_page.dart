@@ -37,14 +37,21 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   bool _controlsVisible = true;
   StreamSubscription<Duration>? _loopSubscription;
   StreamSubscription<Duration>? _loopDurationSubscription;
+  Timer? _autoPauseTimer;
 
   @override
   void dispose() {
     _hideTimer?.cancel();
     _loopSubscription?.cancel();
     _loopDurationSubscription?.cancel();
+    _autoPauseTimer?.cancel();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  void _cancelAutoPause() {
+    _autoPauseTimer?.cancel();
+    _autoPauseTimer = null;
   }
 
   void _startSavedLoop() {
@@ -157,6 +164,20 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   Widget build(BuildContext context) {
     ref.listen(playingProvider, (_, playing) {
       if (playing.value ?? false) _showControls();
+    });
+    ref.listen(subtitleTextProvider, (_, next) async {
+      if (!ref.read(autoPauseProvider)) return;
+      _cancelAutoPause();
+      final text = next.value ?? '';
+      if (text.isEmpty) return;
+      final cue = await ref.read(playerGatewayProvider).currentSubtitleCue();
+      if (cue == null || cue.end == null) return;
+      final pos = ref.read(positionProvider).value ?? Duration.zero;
+      final remaining = cue.end! - pos;
+      if (remaining <= Duration.zero) return;
+      _autoPauseTimer = Timer(remaining, () {
+        ref.read(playerGatewayProvider).pause();
+      });
     });
     final gateway = ref.read(playerGatewayProvider);
     final launcher = ref.watch(translationLauncherProvider);

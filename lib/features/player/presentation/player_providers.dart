@@ -32,3 +32,14 @@ final subtitleTextProvider = StreamProvider<String>(
   (ref) => _gateway(ref).subtitleText,
 );
 final speedProvider = StreamProvider<double>((ref) => _gateway(ref).speed);
+
+class AutoPauseNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+}
+
+final autoPauseProvider = NotifierProvider<AutoPauseNotifier, bool>(
+  AutoPauseNotifier.new,
+);

@@ -120,6 +120,24 @@ class PlayerControls extends ConsumerWidget {
                   SubtitleMenu(onLoadFile: onLoadSubtitles),
                   const NativeLanguageMenu(),
                   const SpeedMenu(),
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final on = ref.watch(autoPauseProvider);
+                      return IconButton(
+                        tooltip: on
+                            ? 'Auto-pause: on (click to turn off)'
+                            : 'Auto-pause after each subtitle line',
+                        icon: Icon(
+                          on
+                              ? Icons.pause_circle_rounded
+                              : Icons.pause_circle_outline_rounded,
+                          color: on ? AppColors.accentSoft : null,
+                        ),
+                        onPressed: () =>
+                            ref.read(autoPauseProvider.notifier).toggle(),
+                      );
+                    },
+                  ),
                   IconButton(
                     tooltip: 'Saved sentences',
                     icon: Icon(
