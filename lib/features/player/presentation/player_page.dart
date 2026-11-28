@@ -38,6 +38,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   StreamSubscription<Duration>? _loopSubscription;
   StreamSubscription<Duration>? _loopDurationSubscription;
   Timer? _autoPauseTimer;
+  bool _skipNextRepeat = false;
 
   @override
   void dispose() {
@@ -183,8 +184,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       if (!ref.read(repeatCueProvider)) return;
       final text = next.value ?? '';
       if (text.isEmpty) return;
+      if (_skipNextRepeat) { _skipNextRepeat = false; return; }
       final cue = await ref.read(playerGatewayProvider).currentSubtitleCue();
       if (cue == null || !cue.canReplay) return;
+      _skipNextRepeat = true;
       await ref.read(playerGatewayProvider).seek(cue.replayFrom);
       await ref.read(playerGatewayProvider).play();
     });

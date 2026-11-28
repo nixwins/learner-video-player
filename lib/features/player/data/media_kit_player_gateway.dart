@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:learner_video_player/core/choice.dart';
@@ -50,13 +51,14 @@ class MediaKitPlayerGateway implements PlayerGateway {
     );
   }
 
+  String? _extractedSrtPath;
+
   @override
   Future<void> open(String path, {String? subtitlePath, String? title}) async {
     _cancelRange();
     _subtitleFilePathController.add(null);
+    _cleanExtracted();
     _source = VideoSource(path: path, title: title ?? titleFromPath(path));
-    // mpv rejects "add subtitle" until a file is loaded; a new duration is the
-    // earliest signal that it is. Listen before opening so it is not missed.
     final loaded = subtitlePath == null
         ? null
         : _player.stream.duration
@@ -67,7 +69,33 @@ class MediaKitPlayerGateway implements PlayerGateway {
     if (loaded != null) {
       await loaded;
       await addExternalSubtitle(subtitlePath!);
+    } else if (subtitlePath == null) {
+      _tryExtractEmbeddedSubtitles(path);
     }
+  }
+
+  void _cleanExtracted() {
+    final prev = _extractedSrtPath;
+    _extractedSrtPath = null;
+    if (prev != null) {
+      try { File(prev).deleteSync(); } catch (_) {}
+    }
+  }
+
+  Future<void> _tryExtractEmbeddedSubtitles(String videoPath) async {
+    try {
+      final out = '${videoPath}_embedded_subs_${DateTime.now().millisecondsSinceEpoch}.srt';
+      final result = await Process.run('ffmpeg', [
+        '-i', videoPath,
+        '-map', '0:s:0',
+        '-c:s', 'srt',
+        '-y', out,
+      ]);
+      if (result.exitCode == 0 && File(out).existsSync()) {
+        _extractedSrtPath = out;
+        _subtitleFilePathController.add(out);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -232,6 +260,7 @@ class MediaKitPlayerGateway implements PlayerGateway {
   @override
   Future<void> dispose() async {
     _cancelRange();
+    _cleanExtracted();
     await _subtitleFilePathController.close();
     return _player.dispose();
   }
