@@ -1,0 +1,216 @@
+import 'package:camera/camera.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:learner_video_player/core/theme.dart';
+import 'package:learner_video_player/features/shadowing/domain/accuracy_scorer.dart';
+import 'package:learner_video_player/features/shadowing/presentation/shadowing_providers.dart';
+
+class ShadowingPanel extends ConsumerStatefulWidget {
+  const ShadowingPanel({super.key, required this.onClose});
+  final VoidCallback onClose;
+
+  @override
+  ConsumerState<ShadowingPanel> createState() => _ShadowingPanelState();
+}
+
+class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
+  CameraController? _camera;
+  bool _cameraReady = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initCamera();
+  }
+
+  Future<void> _initCamera() async {
+    final cameras = await availableCameras();
+    if (cameras.isEmpty || !mounted) return;
+    final controller = CameraController(
+      cameras.first,
+      ResolutionPreset.medium,
+      enableAudio: false,
+    );
+    await controller.initialize();
+    if (!mounted) { await controller.dispose(); return; }
+    setState(() { _camera = controller; _cameraReady = true; });
+  }
+
+  @override
+  void dispose() {
+    _camera?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(shadowingProvider).value ?? const ShadowingState();
+    final notifier = ref.read(shadowingProvider.notifier);
+    final isListening = state.phase == ShadowingPhase.listening;
+
+    return ColoredBox(
+      color: AppColors.surface,
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+              child: Row(children: [
+                const Icon(Icons.record_voice_over_rounded, size: 18, color: AppColors.accentSoft),
+                const SizedBox(width: 8),
+                const Text('Shadowing', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                const Spacer(),
+                IconButton(icon: const Icon(Icons.close_rounded), onPressed: widget.onClose),
+              ]),
+            ),
+            if (_cameraReady && _camera != null)
+              AspectRatio(
+                aspectRatio: 16 / 9,
+                child: CameraPreview(_camera!),
+              )
+            else
+              Container(
+                height: 110,
+                color: Colors.black,
+                alignment: Alignment.center,
+                child: const Text('Camera unavailable', style: TextStyle(color: Colors.white38, fontSize: 12)),
+              ),
+            const SizedBox(height: 16),
+            if (state.targetText.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Say:', style: TextStyle(color: Colors.white38, fontSize: 11)),
+                    const SizedBox(height: 4),
+                    Text(
+                      state.targetText,
+                      style: const TextStyle(color: AppColors.accentSoft, fontSize: 15, height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
+            if (state.liveTranscript.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Text(
+                  state.liveTranscript,
+                  style: const TextStyle(color: Colors.white54, fontSize: 14, fontStyle: FontStyle.italic),
+                ),
+              ),
+            const SizedBox(height: 20),
+            Center(
+              child: GestureDetector(
+                onTap: isListening
+                    ? () => notifier.stopListening()
+                    : () {
+                        notifier.reset();
+                        notifier.startListening();
+                      },
+                child: Container(
+                  width: 68, height: 68,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isListening ? Colors.red : AppColors.accent,
+                    boxShadow: isListening
+                        ? [BoxShadow(color: Colors.red.withValues(alpha: 0.4), blurRadius: 16, spreadRadius: 2)]
+                        : null,
+                  ),
+                  child: Icon(
+                    isListening ? Icons.stop_rounded : Icons.mic_rounded,
+                    color: Colors.white,
+                    size: 34,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Center(
+              child: Text(
+                isListening ? 'Listening… tap to stop' : 'Tap to speak',
+                style: const TextStyle(color: Colors.white38, fontSize: 11),
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (state.phase == ShadowingPhase.result) ...[
+              if (state.errorMessage != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(state.errorMessage!,
+                      style: const TextStyle(color: Colors.redAccent, fontSize: 13)),
+                )
+              else ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _ColoredWords(words: state.scored),
+                ),
+                const SizedBox(height: 10),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(children: [
+                    Text(
+                      '${(state.accuracy * 100).round()}%',
+                      style: TextStyle(
+                        color: state.accuracy >= 0.8
+                            ? Colors.greenAccent
+                            : state.accuracy >= 0.5
+                                ? Colors.orange
+                                : Colors.redAccent,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      state.accuracy >= 0.8 ? 'Great!' : state.accuracy >= 0.5 ? 'Keep going' : 'Try again',
+                      style: const TextStyle(color: Colors.white54, fontSize: 13),
+                    ),
+                  ]),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: OutlinedButton.icon(
+                  onPressed: notifier.reset,
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: const Text('Try again'),
+                ),
+              ),
+            ],
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ColoredWords extends StatelessWidget {
+  const _ColoredWords({required this.words});
+  final List<ScoredWord> words;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      children: words.map((w) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: (w.matched ? Colors.green : Colors.red).withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Text(
+          w.word,
+          style: TextStyle(
+            color: w.matched ? Colors.greenAccent : Colors.redAccent,
+            fontSize: 15,
+          ),
+        ),
+      )).toList(),
+    );
+  }
+}
