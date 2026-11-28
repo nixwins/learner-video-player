@@ -132,14 +132,20 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     await ref.read(sentenceSaveProvider.notifier).save(cue);
   }
 
-  /// Shows or hides the saved list. It shares the side slot with the
-  /// translation panel, so opening it closes that one.
   void _toggleSaved() {
     final open = ref.read(savedPanelOpenProvider);
     final launcher = ref.read(translationLauncherProvider);
     final translating = launcher.current.value != null;
     launcher.close();
+    ref.read(shadowingOpenProvider.notifier).close();
     ref.read(savedPanelOpenProvider.notifier).set(translating || !open);
+  }
+
+  void _toggleShadowing() {
+    final open = ref.read(shadowingOpenProvider);
+    ref.read(translationLauncherProvider).close();
+    ref.read(savedPanelOpenProvider.notifier).set(false);
+    ref.read(shadowingOpenProvider.notifier).set(!open);
   }
 
   void _closePanels() {
@@ -225,8 +231,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
           ): () =>
               gateway.seekToSentence(next: true),
           const SingleActivator(LogicalKeyboardKey.keyS): _saveCurrentSentence,
-          const SingleActivator(LogicalKeyboardKey.keyR): () =>
-              ref.read(shadowingOpenProvider.notifier).toggle(),
+          const SingleActivator(LogicalKeyboardKey.keyR): _toggleShadowing,
         },
         child: Focus(
           focusNode: _focusNode,

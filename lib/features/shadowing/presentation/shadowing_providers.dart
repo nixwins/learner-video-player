@@ -43,6 +43,7 @@ class _ShadowingOpenNotifier extends Notifier<bool> {
   bool build() => false;
   void toggle() => state = !state;
   void close() => state = false;
+  void set(bool value) => state = value;
 }
 
 final shadowingOpenProvider = NotifierProvider<_ShadowingOpenNotifier, bool>(
@@ -122,6 +123,14 @@ class ShadowingNotifier extends AsyncNotifier<ShadowingState> {
       accuracy: 0.0,
       errorMessage: null,
     ));
+  }
+
+  Future<void> cancelListening() async {
+    if (state.value?.phase == ShadowingPhase.listening) {
+      await _stt.cancel();
+      final current = state.value ?? const ShadowingState();
+      state = AsyncData(current.copyWith(phase: ShadowingPhase.idle));
+    }
   }
 }
 

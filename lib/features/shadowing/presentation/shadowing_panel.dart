@@ -2,6 +2,7 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:learner_video_player/core/theme.dart';
+import 'package:learner_video_player/features/player/presentation/player_providers.dart';
 import 'package:learner_video_player/features/shadowing/domain/accuracy_scorer.dart';
 import 'package:learner_video_player/features/shadowing/presentation/shadowing_providers.dart';
 
@@ -38,6 +39,7 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
 
   @override
   void dispose() {
+    ref.read(shadowingProvider.notifier).cancelListening();
     _camera?.dispose();
     super.dispose();
   }
@@ -104,10 +106,14 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
             Center(
               child: GestureDetector(
                 onTap: isListening
-                    ? () => notifier.stopListening()
-                    : () {
+                    ? () async {
+                        await notifier.stopListening();
+                        ref.read(playerGatewayProvider).play();
+                      }
+                    : () async {
+                        ref.read(playerGatewayProvider).pause();
                         notifier.reset();
-                        notifier.startListening();
+                        await notifier.startListening();
                       },
                 child: Container(
                   width: 68, height: 68,
