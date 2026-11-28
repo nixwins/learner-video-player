@@ -17,11 +17,15 @@ class ClickableSubtitle extends StatelessWidget {
     required this.text,
     required this.onWordTap,
     this.highlightedWord,
+    this.highlightedPhrases = const {},
+    this.onPhraseTap,
   });
 
   final String text;
   final ValueChanged<String> onWordTap;
   final String? highlightedWord;
+  final Set<String> highlightedPhrases;
+  final ValueChanged<String>? onPhraseTap;
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +45,8 @@ class ClickableSubtitle extends StatelessWidget {
               text: line,
               style: _subtitleStyle,
               highlightedWord: highlightedWord,
+              highlightedPhrases: highlightedPhrases,
+              onPhraseTap: onPhraseTap,
               onWordTap: onWordTap,
             ),
           ),
