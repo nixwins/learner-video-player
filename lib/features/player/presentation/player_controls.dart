@@ -8,6 +8,7 @@ import 'package:learner_video_player/features/player/presentation/player_provide
 import 'package:learner_video_player/features/player/presentation/track_menus.dart';
 import 'package:learner_video_player/features/sentences/presentation/sentence_providers.dart';
 import 'package:learner_video_player/features/settings/presentation/native_language_menu.dart';
+import 'package:learner_video_player/features/subtitles/presentation/subtitle_search_dialog.dart';
 
 const _timeStyle = TextStyle(
   fontSize: 12,
@@ -116,6 +117,13 @@ class PlayerControls extends ConsumerWidget {
                     onPressed: () => gateway.seekToSentence(next: true),
                   ),
                   const Spacer(),
+                  Consumer(
+                    builder: (context, ref, _) => IconButton(
+                      tooltip: 'Search subtitles (Ctrl+F)',
+                      icon: const Icon(Icons.search_rounded),
+                      onPressed: () => showSubtitleSearch(context, ref),
+                    ),
+                  ),
                   const AudioTrackMenu(),
                   SubtitleMenu(onLoadFile: onLoadSubtitles),
                   const NativeLanguageMenu(),
