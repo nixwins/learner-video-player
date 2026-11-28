@@ -28,5 +28,11 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Shadowing mode records your voice to compare with subtitle text.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Shadowing mode shows your camera so you can monitor your speaking.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Shadowing mode uses Apple Speech Recognition to transcribe what you say.</string>
 </dict>
 </plist>

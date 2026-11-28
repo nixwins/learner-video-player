@@ -45,6 +45,8 @@ dependencies:
   http: ^1.6.0
   sqflite_common_ffi: ^2.4.7
   path_provider: ^2.1.6
+  speech_to_text: ^6.6.2
+  camera: ^0.12.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
