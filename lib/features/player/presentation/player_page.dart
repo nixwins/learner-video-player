@@ -186,7 +186,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       final cue = await ref.read(playerGatewayProvider).currentSubtitleCue();
       if (cue == null || !cue.canReplay) return;
       await ref.read(playerGatewayProvider).seek(cue.replayFrom);
-      await ref.read(playerGatewayProvider).togglePlay();
+      await ref.read(playerGatewayProvider).play();
     });
     final gateway = ref.read(playerGatewayProvider);
     final launcher = ref.watch(translationLauncherProvider);

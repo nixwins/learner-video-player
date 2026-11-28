@@ -71,6 +71,12 @@ class MediaKitPlayerGateway implements PlayerGateway {
   }
 
   @override
+  Future<void> play() {
+    _cancelRange();
+    return _player.play();
+  }
+
+  @override
   Future<void> togglePlay() {
     _cancelRange();
     return _player.playOrPause();

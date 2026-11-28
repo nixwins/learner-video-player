@@ -18,6 +18,7 @@ abstract interface class PlayerGateway {
 
   /// The video that is open now, or null if none.
   VideoSource? currentSource();
+  Future<void> play();
   Future<void> togglePlay();
   Future<void> pause();
   Future<void> seek(Duration position);

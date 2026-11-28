@@ -43,6 +43,7 @@ class FakeTranslationLauncher implements TranslationLauncher {
 
 class FakePlayerGateway implements PlayerGateway {
   int pauseCalls = 0;
+  int playCalls = 0;
   int togglePlayCalls = 0;
   final playedRanges = <(Duration, Duration)>[];
 
@@ -61,6 +62,9 @@ class FakePlayerGateway implements PlayerGateway {
 
   @override
   Widget buildVideoSurface() => const SizedBox.expand();
+
+  @override
+  Future<void> play() async => playCalls++;
 
   @override
   Future<void> pause() async => pauseCalls++;
