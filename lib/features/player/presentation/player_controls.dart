@@ -138,6 +138,22 @@ class PlayerControls extends ConsumerWidget {
                       );
                     },
                   ),
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final on = ref.watch(repeatCueProvider);
+                      return IconButton(
+                        tooltip: on
+                            ? 'Repeat sentence: on (click to turn off)'
+                            : 'Repeat current sentence on loop',
+                        icon: Icon(
+                          Icons.repeat_one_rounded,
+                          color: on ? AppColors.accentSoft : null,
+                        ),
+                        onPressed: () =>
+                            ref.read(repeatCueProvider.notifier).toggle(),
+                      );
+                    },
+                  ),
                   IconButton(
                     tooltip: 'Saved sentences',
                     icon: Icon(

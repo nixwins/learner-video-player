@@ -43,3 +43,14 @@ class AutoPauseNotifier extends Notifier<bool> {
 final autoPauseProvider = NotifierProvider<AutoPauseNotifier, bool>(
   AutoPauseNotifier.new,
 );
+
+class RepeatCueNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+}
+
+final repeatCueProvider = NotifierProvider<RepeatCueNotifier, bool>(
+  RepeatCueNotifier.new,
+);

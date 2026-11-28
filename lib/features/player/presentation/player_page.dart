@@ -179,6 +179,15 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         ref.read(playerGatewayProvider).pause();
       });
     });
+    ref.listen(subtitleTextProvider, (_, next) async {
+      if (!ref.read(repeatCueProvider)) return;
+      final text = next.value ?? '';
+      if (text.isEmpty) return;
+      final cue = await ref.read(playerGatewayProvider).currentSubtitleCue();
+      if (cue == null || !cue.canReplay) return;
+      await ref.read(playerGatewayProvider).seek(cue.replayFrom);
+      await ref.read(playerGatewayProvider).togglePlay();
+    });
     final gateway = ref.read(playerGatewayProvider);
     final launcher = ref.watch(translationLauncherProvider);
     final savedOpen = ref.watch(savedPanelOpenProvider);
