@@ -8,6 +8,7 @@ import 'package:learner_video_player/features/player/presentation/player_provide
 import 'package:learner_video_player/features/player/presentation/track_menus.dart';
 import 'package:learner_video_player/features/sentences/presentation/sentence_providers.dart';
 import 'package:learner_video_player/features/settings/presentation/native_language_menu.dart';
+import 'package:learner_video_player/features/shadowing/presentation/shadowing_providers.dart';
 import 'package:learner_video_player/features/subtitles/presentation/subtitle_search_dialog.dart';
 
 const _timeStyle = TextStyle(
@@ -159,6 +160,22 @@ class PlayerControls extends ConsumerWidget {
                         ),
                         onPressed: () =>
                             ref.read(repeatCueProvider.notifier).toggle(),
+                      );
+                    },
+                  ),
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final on = ref.watch(shadowingOpenProvider);
+                      return IconButton(
+                        tooltip: on ? 'Shadowing: on (R)' : 'Shadow speaking (R)',
+                        icon: Icon(
+                          on
+                              ? Icons.record_voice_over_rounded
+                              : Icons.mic_none_rounded,
+                          color: on ? AppColors.accentSoft : null,
+                        ),
+                        onPressed: () =>
+                            ref.read(shadowingOpenProvider.notifier).toggle(),
                       );
                     },
                   ),

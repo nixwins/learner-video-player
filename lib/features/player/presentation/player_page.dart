@@ -16,6 +16,8 @@ import 'package:learner_video_player/features/sentences/domain/sentence_library.
 import 'package:learner_video_player/features/sentences/presentation/saved_sentences_panel.dart';
 import 'package:learner_video_player/features/sentences/presentation/sentence_providers.dart';
 import 'package:learner_video_player/features/settings/presentation/settings_dialog.dart';
+import 'package:learner_video_player/features/shadowing/presentation/shadowing_panel.dart';
+import 'package:learner_video_player/features/shadowing/presentation/shadowing_providers.dart';
 import 'package:learner_video_player/features/translation/presentation/translation_panel.dart';
 import 'package:learner_video_player/features/translation/presentation/translation_providers.dart';
 import 'package:learner_video_player/features/youtube/presentation/open_url_dialog.dart';
@@ -143,6 +145,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   void _closePanels() {
     ref.read(translationLauncherProvider).close();
     ref.read(savedPanelOpenProvider.notifier).set(false);
+    ref.read(shadowingOpenProvider.notifier).close();
   }
 
   void _showControls() {
@@ -191,9 +194,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       await ref.read(playerGatewayProvider).seek(cue.replayFrom);
       await ref.read(playerGatewayProvider).play();
     });
+    ref.listen(subtitleTextProvider, (_, next) {
+      if (!ref.read(shadowingOpenProvider)) return;
+      final text = next.value ?? '';
+      if (text.isEmpty) return;
+      ref.read(shadowingProvider.notifier).setTarget(text);
+    });
     final gateway = ref.read(playerGatewayProvider);
     final launcher = ref.watch(translationLauncherProvider);
     final savedOpen = ref.watch(savedPanelOpenProvider);
+    final shadowingOpen = ref.watch(shadowingOpenProvider);
 
     return Scaffold(
       body: CallbackShortcuts(
@@ -215,6 +225,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
           ): () =>
               gateway.seekToSentence(next: true),
           const SingleActivator(LogicalKeyboardKey.keyS): _saveCurrentSentence,
+          const SingleActivator(LogicalKeyboardKey.keyR): () =>
+              ref.read(shadowingOpenProvider.notifier).toggle(),
         },
         child: Focus(
           focusNode: _focusNode,
@@ -236,16 +248,21 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                   return Row(
                     children: [
                       Expanded(child: _buildPlayerArea(gateway)),
-                      if (uri != null || savedOpen) ...[
+                      if (uri != null || savedOpen || shadowingOpen) ...[
                         _ResizeHandle(available: constraints.maxWidth),
                         SizedBox(
                           width: width,
                           child: uri != null
                               ? TranslationPanel(uri: uri)
-                              : SavedSentencesPanel(
-                                  onPlay: _playSaved,
-                                  onClose: _closePanels,
-                                ),
+                              : shadowingOpen
+                                  ? ShadowingPanel(
+                                      onClose: () =>
+                                          ref.read(shadowingOpenProvider.notifier).close(),
+                                    )
+                                  : SavedSentencesPanel(
+                                      onPlay: _playSaved,
+                                      onClose: _closePanels,
+                                    ),
                         ),
                       ],
                     ],
