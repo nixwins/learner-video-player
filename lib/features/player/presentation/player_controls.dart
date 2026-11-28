@@ -119,6 +119,7 @@ class PlayerControls extends ConsumerWidget {
                   const AudioTrackMenu(),
                   SubtitleMenu(onLoadFile: onLoadSubtitles),
                   const NativeLanguageMenu(),
+                  const SpeedMenu(),
                   IconButton(
                     tooltip: 'Saved sentences',
                     icon: Icon(

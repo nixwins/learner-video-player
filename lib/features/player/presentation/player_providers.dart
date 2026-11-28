@@ -31,3 +31,4 @@ final selectedSubtitleIdProvider = StreamProvider<String?>(
 final subtitleTextProvider = StreamProvider<String>(
   (ref) => _gateway(ref).subtitleText,
 );
+final speedProvider = StreamProvider<double>((ref) => _gateway(ref).speed);

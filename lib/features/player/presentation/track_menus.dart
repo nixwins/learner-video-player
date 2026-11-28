@@ -55,3 +55,38 @@ class SubtitleMenu extends ConsumerWidget {
     );
   }
 }
+
+const _speedPresets = [0.50, 0.60, 0.75, 0.85, 1.00, 1.25, 1.50];
+
+String _speedLabel(double speed) {
+  if (speed == 1.0) return '1×';
+  return '${speed.toStringAsFixed(2)}×';
+}
+
+class SpeedMenu extends ConsumerWidget {
+  const SpeedMenu({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(speedProvider).value ?? 1.0;
+    return PopupMenuButton<double>(
+      tooltip: 'Playback speed',
+      onSelected: ref.read(playerGatewayProvider).setSpeed,
+      itemBuilder: (_) => [
+        for (final preset in _speedPresets)
+          CheckedPopupMenuItem<double>(
+            value: preset,
+            checked: (preset - current).abs() < 0.01,
+            child: Text('${preset.toStringAsFixed(2)}×'),
+          ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Text(
+          _speedLabel(current),
+          style: const TextStyle(fontSize: 13, color: Colors.white70),
+        ),
+      ),
+    );
+  }
+}
