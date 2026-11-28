@@ -115,6 +115,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     }
   }
 
+  Future<void> _saveCurrentSentence() async {
+    final cue = await ref.read(playerGatewayProvider).currentSubtitleCue();
+    if (cue == null) return;
+    ref.read(selectedCueProvider.notifier).select(cue);
+    await ref.read(sentenceSaveProvider.notifier).save(cue);
+  }
+
   /// Shows or hides the saved list. It shares the side slot with the
   /// translation panel, so opening it closes that one.
   void _toggleSaved() {
@@ -174,6 +181,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
             shift: true,
           ): () =>
               gateway.seekToSentence(next: true),
+          const SingleActivator(LogicalKeyboardKey.keyS): _saveCurrentSentence,
         },
         child: Focus(
           focusNode: _focusNode,
