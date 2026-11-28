@@ -139,6 +139,9 @@ class FakePlayerGateway implements PlayerGateway {
   Stream<String> get subtitleText => Stream.value('I know the government');
 
   @override
+  Stream<String?> get subtitleFilePath => Stream.value(null);
+
+  @override
   Future<void> dispose() async {}
 }
 

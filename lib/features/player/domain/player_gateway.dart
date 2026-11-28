@@ -60,5 +60,9 @@ abstract interface class PlayerGateway {
   /// Text of the currently displayed subtitle ('' when none).
   Stream<String> get subtitleText;
 
+  /// Path of the currently loaded external subtitle file, or null when none.
+  /// Emits null when a new video is opened.
+  Stream<String?> get subtitleFilePath;
+
   Future<void> dispose();
 }

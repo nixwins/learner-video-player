@@ -30,6 +30,7 @@ class MediaKitPlayerGateway implements PlayerGateway {
   static const _endMargin = Duration(milliseconds: 100);
 
   StreamSubscription<Duration>? _rangeEnd;
+  final _subtitleFilePathController = StreamController<String?>.broadcast();
 
   /// How long to wait for a freshly opened file before adding its subtitles.
   static const _loadTimeout = Duration(seconds: 5);
@@ -52,6 +53,7 @@ class MediaKitPlayerGateway implements PlayerGateway {
   @override
   Future<void> open(String path, {String? subtitlePath, String? title}) async {
     _cancelRange();
+    _subtitleFilePathController.add(null);
     _source = VideoSource(path: path, title: title ?? titleFromPath(path));
     // mpv rejects "add subtitle" until a file is loaded; a new duration is the
     // earliest signal that it is. Listen before opening so it is not missed.
@@ -162,8 +164,10 @@ class MediaKitPlayerGateway implements PlayerGateway {
   );
 
   @override
-  Future<void> addExternalSubtitle(String path) =>
-      _player.setSubtitleTrack(SubtitleTrack.uri(path));
+  Future<void> addExternalSubtitle(String path) async {
+    await _player.setSubtitleTrack(SubtitleTrack.uri(path));
+    _subtitleFilePathController.add(path);
+  }
 
   @override
   Future<void> setSpeed(double speed) => _player.setRate(speed);
@@ -217,8 +221,12 @@ class MediaKitPlayerGateway implements PlayerGateway {
   ).map((lines) => lines.join('\n'));
 
   @override
-  Future<void> dispose() {
+  Stream<String?> get subtitleFilePath => _subtitleFilePathController.stream;
+
+  @override
+  Future<void> dispose() async {
     _cancelRange();
+    await _subtitleFilePathController.close();
     return _player.dispose();
   }
 
