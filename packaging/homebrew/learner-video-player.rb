@@ -13,11 +13,6 @@ cask "learner-video-player" do
 
   app "LearnerVideoPlayer.app"
 
-  postflight_steps do
-    system_command "/usr/bin/xattr",
-                   args: ["-dr", "com.apple.quarantine", "#{appdir}/LearnerVideoPlayer.app"]
-  end
-
   zap trash: [
     "~/Library/Preferences/dev.learner.learnerVideoPlayer.plist",
     "~/Library/Application Support/dev.learner.learnerVideoPlayer",
