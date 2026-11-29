@@ -13,9 +13,7 @@ cask "learner-video-player" do
 
   app "LearnerVideoPlayer.app"
 
-  # The app is signed ad-hoc (no paid Apple certificate), so Gatekeeper would
-  # block the first start.
-  postflight do
+  postflight_steps do
     system_command "/usr/bin/xattr",
                    args: ["-dr", "com.apple.quarantine", "#{appdir}/LearnerVideoPlayer.app"]
   end
