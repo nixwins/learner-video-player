@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:camera/camera.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:learner_video_player/core/theme.dart';
@@ -22,10 +23,19 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
   CameraController? _camera;
   bool _cameraReady = false;
 
+  static const _permChannel = MethodChannel('dev.learner.permissions');
+
   @override
   void initState() {
     super.initState();
-    _loadCameras();
+    _requestPermissionsThenInit();
+  }
+
+  Future<void> _requestPermissionsThenInit() async {
+    try {
+      await _permChannel.invokeMethod<void>('requestAll');
+    } catch (_) {}
+    await _loadCameras();
   }
 
   Future<void> _loadCameras() async {

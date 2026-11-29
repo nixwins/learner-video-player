@@ -1,5 +1,7 @@
+import AVFoundation
 import Cocoa
 import FlutterMacOS
+import Speech
 
 class MainFlutterWindow: NSWindow {
   private static let preferredSize = NSSize(width: 1280, height: 800)
@@ -17,6 +19,24 @@ class MainFlutterWindow: NSWindow {
     self.center()
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+
+    let channel = FlutterMethodChannel(
+      name: "dev.learner.permissions",
+      binaryMessenger: flutterViewController.engine.binaryMessenger
+    )
+    channel.setMethodCallHandler { call, result in
+      if call.method == "requestAll" {
+        AVCaptureDevice.requestAccess(for: .video) { _ in
+          AVCaptureDevice.requestAccess(for: .audio) { _ in
+            SFSpeechRecognizer.requestAuthorization { _ in
+              DispatchQueue.main.async { result(nil) }
+            }
+          }
+        }
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
 
     super.awakeFromNib()
   }
