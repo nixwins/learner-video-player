@@ -4,10 +4,15 @@ import 'package:camera_macos/camera_macos.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:learner_video_player/core/theme.dart';
 import 'package:learner_video_player/features/player/presentation/player_providers.dart';
 import 'package:learner_video_player/features/shadowing/domain/accuracy_scorer.dart';
 import 'package:learner_video_player/features/shadowing/presentation/shadowing_providers.dart';
+
+enum _RecordState { idle, recording, hasRecording }
 
 class ShadowingPanel extends ConsumerStatefulWidget {
   const ShadowingPanel({super.key, required this.onClose});
@@ -21,6 +26,12 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
   List<CameraMacOSDevice> _cameras = [];
   String? _selectedDeviceId;
   CameraMacOSController? _cameraController;
+
+  _RecordState _recordState = _RecordState.idle;
+  String? _recordingPath;
+  Player? _replayPlayer;
+  VideoController? _replayVideoController;
+  bool _replayPlaying = false;
 
   static const _permChannel = MethodChannel('dev.learner.permissions');
 
@@ -61,10 +72,91 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
     return const ColoredBox(color: Colors.black, child: SizedBox.expand());
   }
 
+  Future<void> _startRecording() async {
+    if (_cameraController == null) return;
+    final dir = await getTemporaryDirectory();
+    final path = '${dir.path}/shadowing_${DateTime.now().millisecondsSinceEpoch}.mp4';
+    await _cameraController!.recordVideo(enableAudio: true, url: path);
+    if (!mounted) return;
+    setState(() {
+      _recordState = _RecordState.recording;
+      _recordingPath = path;
+    });
+
+    // Also start STT while recording
+    final notifier = ref.read(shadowingProvider.notifier);
+    ref.read(playerGatewayProvider).pause();
+    notifier.reset();
+    await notifier.startListening();
+  }
+
+  Future<void> _stopRecording() async {
+    if (_cameraController == null) return;
+    await _cameraController!.stopRecording();
+
+    // Stop STT
+    await ref.read(shadowingProvider.notifier).stopListening();
+    ref.read(playerGatewayProvider).play();
+
+    if (!mounted) return;
+    setState(() => _recordState = _RecordState.hasRecording);
+
+    // Prepare replay player
+    if (_recordingPath != null && File(_recordingPath!).existsSync()) {
+      _disposeReplayPlayer();
+      final player = Player();
+      final controller = VideoController(player);
+      await player.open(Media(_recordingPath!), play: false);
+      player.stream.playing.listen((playing) {
+        if (mounted) setState(() => _replayPlaying = playing);
+      });
+      if (mounted) {
+        setState(() {
+          _replayPlayer = player;
+          _replayVideoController = controller;
+        });
+      }
+    }
+  }
+
+  Future<void> _toggleReplay() async {
+    if (_replayPlayer == null) return;
+    if (_replayPlaying) {
+      await _replayPlayer!.pause();
+    } else {
+      // Seek to start if at end
+      final pos = _replayPlayer!.state.position;
+      final dur = _replayPlayer!.state.duration;
+      if (dur > Duration.zero && pos >= dur - const Duration(milliseconds: 200)) {
+        await _replayPlayer!.seek(Duration.zero);
+      }
+      await _replayPlayer!.play();
+    }
+  }
+
+  void _disposeReplayPlayer() {
+    _replayPlayer?.dispose();
+    _replayPlayer = null;
+    _replayVideoController = null;
+  }
+
+  void _resetRecording() {
+    _disposeReplayPlayer();
+    if (_recordingPath != null) {
+      File(_recordingPath!).deleteSync();
+      _recordingPath = null;
+    }
+    setState(() {
+      _recordState = _RecordState.idle;
+      _replayPlaying = false;
+    });
+  }
+
   @override
   void dispose() {
     ref.read(shadowingProvider.notifier).cancelListening();
     _cameraController?.destroy();
+    _disposeReplayPlayer();
     super.dispose();
   }
 
@@ -77,6 +169,8 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
     final state = ref.watch(shadowingProvider).value ?? const ShadowingState();
     final notifier = ref.read(shadowingProvider.notifier);
     final isListening = state.phase == ShadowingPhase.listening;
+    final isRecording = _recordState == _RecordState.recording;
+    final hasRecording = _recordState == _RecordState.hasRecording;
 
     return ColoredBox(
       color: AppColors.surface,
@@ -121,23 +215,47 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
                 ),
               ),
 
-            // Camera preview
-            if (_selectedDeviceId != null)
+            // Camera preview or replay
+            if (hasRecording && _replayVideoController != null)
+              _buildReplayView()
+            else if (_selectedDeviceId != null)
               AspectRatio(
                 aspectRatio: 16 / 9,
-                child: CameraMacOSView(
-                  key: ValueKey(_selectedDeviceId),
-                  deviceId: _selectedDeviceId,
-                  fit: BoxFit.cover,
-                  cameraMode: CameraMacOSMode.photo,
-                  onCameraInizialized: _onCameraInitialized,
-                  onCameraDestroyed: _onCameraDestroyed,
-                  onCameraLoading: (_) => const ColoredBox(
-                    color: Colors.black,
-                    child: Center(
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CameraMacOSView(
+                      key: ValueKey(_selectedDeviceId),
+                      deviceId: _selectedDeviceId,
+                      fit: BoxFit.cover,
+                      cameraMode: CameraMacOSMode.video,
+                      onCameraInizialized: _onCameraInitialized,
+                      onCameraDestroyed: _onCameraDestroyed,
+                      onCameraLoading: (_) => const ColoredBox(
+                        color: Colors.black,
+                        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                      ),
                     ),
-                  ),
+                    if (isRecording)
+                      Positioned(
+                        top: 10, right: 10,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.red,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.fiber_manual_record, color: Colors.white, size: 10),
+                              SizedBox(width: 4),
+                              Text('REC', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               )
             else
@@ -159,7 +277,7 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
                 ),
               ),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
             // Target text
             if (state.targetText.isNotEmpty)
@@ -188,44 +306,14 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
                 ),
               ),
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
 
-            // Mic button
-            Center(
-              child: GestureDetector(
-                onTap: isListening
-                    ? () async {
-                        await notifier.stopListening();
-                        ref.read(playerGatewayProvider).play();
-                      }
-                    : () async {
-                        ref.read(playerGatewayProvider).pause();
-                        notifier.reset();
-                        await notifier.startListening();
-                      },
-                child: Container(
-                  width: 68, height: 68,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: isListening ? Colors.red : AppColors.accent,
-                    boxShadow: isListening
-                        ? [BoxShadow(color: Colors.red.withValues(alpha: 0.4), blurRadius: 16, spreadRadius: 2)]
-                        : null,
-                  ),
-                  child: Icon(
-                    isListening ? Icons.stop_rounded : Icons.mic_rounded,
-                    color: Colors.white,
-                    size: 34,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Center(
-              child: Text(
-                isListening ? 'Listening… tap to stop' : 'Tap to speak',
-                style: const TextStyle(color: Colors.white38, fontSize: 11),
-              ),
+            // Controls row: Record + Mic
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: hasRecording
+                  ? _buildReplayControls()
+                  : _buildRecordMicRow(isListening, isRecording, notifier),
             ),
 
             const SizedBox(height: 16),
@@ -281,6 +369,7 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: OutlinedButton.icon(
                   onPressed: () async {
+                    _resetRecording();
                     try { await _permChannel.invokeMethod<void>('requestAll'); } catch (_) {}
                     await notifier.reinitialize();
                   },
@@ -293,6 +382,146 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
             const SizedBox(height: 20),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildRecordMicRow(bool isListening, bool isRecording, ShadowingNotifier notifier) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        // Record button
+        _CircleBtn(
+          size: 56,
+          color: isRecording ? Colors.red : Colors.red.withValues(alpha: 0.15),
+          border: BorderSide(color: Colors.red.withValues(alpha: 0.6), width: 1.5),
+          glow: isRecording ? Colors.red : null,
+          onTap: isRecording ? _stopRecording : (_cameraController != null ? _startRecording : null),
+          child: Icon(
+            isRecording ? Icons.stop_rounded : Icons.videocam_rounded,
+            color: isRecording ? Colors.white : Colors.red,
+            size: 26,
+          ),
+        ),
+
+        const SizedBox(width: 24),
+
+        // Mic button (independent of recording)
+        _CircleBtn(
+          size: 68,
+          color: isListening ? Colors.red : AppColors.accent,
+          glow: isListening ? Colors.red : null,
+          onTap: isListening
+              ? () async {
+                  await notifier.stopListening();
+                  ref.read(playerGatewayProvider).play();
+                }
+              : () async {
+                  ref.read(playerGatewayProvider).pause();
+                  notifier.reset();
+                  await notifier.startListening();
+                },
+          child: Icon(
+            isListening ? Icons.stop_rounded : Icons.mic_rounded,
+            color: Colors.white,
+            size: 34,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildReplayControls() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        // Replay button
+        _CircleBtn(
+          size: 56,
+          color: AppColors.accent.withValues(alpha: 0.15),
+          border: BorderSide(color: AppColors.accent.withValues(alpha: 0.6), width: 1.5),
+          glow: _replayPlaying ? AppColors.accent : null,
+          onTap: _toggleReplay,
+          child: Icon(
+            _replayPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            color: AppColors.accentSoft,
+            size: 30,
+          ),
+        ),
+
+        const SizedBox(width: 24),
+
+        // New recording button
+        _CircleBtn(
+          size: 56,
+          color: Colors.white.withValues(alpha: 0.08),
+          border: BorderSide(color: Colors.white.withValues(alpha: 0.2), width: 1.5),
+          onTap: () {
+            _resetRecording();
+            ref.read(shadowingProvider.notifier).reset();
+          },
+          child: const Icon(Icons.refresh_rounded, color: Colors.white54, size: 26),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildReplayView() {
+    return AspectRatio(
+      aspectRatio: 16 / 9,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Video(controller: _replayVideoController!),
+          if (!_replayPlaying)
+            Center(
+              child: Container(
+                width: 56, height: 56,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.black.withValues(alpha: 0.5),
+                ),
+                child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CircleBtn extends StatelessWidget {
+  const _CircleBtn({
+    required this.size,
+    required this.color,
+    required this.child,
+    required this.onTap,
+    this.border,
+    this.glow,
+  });
+
+  final double size;
+  final Color color;
+  final Color? glow;
+  final BorderSide? border;
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: size, height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: color,
+          border: border != null ? Border.fromBorderSide(border!) : null,
+          boxShadow: glow != null
+              ? [BoxShadow(color: glow!.withValues(alpha: 0.4), blurRadius: 16, spreadRadius: 2)]
+              : null,
+        ),
+        child: Center(child: child),
       ),
     );
   }
