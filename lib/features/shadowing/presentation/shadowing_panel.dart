@@ -35,22 +35,31 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
     try {
       await _permChannel.invokeMethod<void>('requestAll');
     } catch (_) {}
+    // Init STT AFTER permissions are granted (fresh SpeechToText instance).
+    await ref.read(shadowingProvider.notifier).initStt();
     await _loadCameras();
   }
 
   Future<void> _loadCameras() async {
-    final cameras = await availableCameras();
-    if (!mounted) return;
-    setState(() => _cameras = cameras);
-    if (cameras.isNotEmpty) await _startCamera(0);
+    try {
+      final cameras = await availableCameras();
+      if (!mounted) return;
+      setState(() => _cameras = cameras);
+      // Try each camera until one initializes successfully.
+      for (var i = 0; i < cameras.length; i++) {
+        final ok = await _startCamera(i);
+        if (ok) break;
+      }
+    } catch (_) {}
   }
 
-  Future<void> _startCamera(int index) async {
+  /// Returns true if the camera at [index] initialized successfully.
+  Future<bool> _startCamera(int index) async {
     final old = _camera;
-    setState(() { _cameraReady = false; _camera = null; });
+    if (mounted) setState(() { _cameraReady = false; _camera = null; });
     await old?.dispose();
 
-    if (index >= _cameras.length) return;
+    if (index >= _cameras.length) return false;
     final controller = CameraController(
       _cameras[index],
       ResolutionPreset.medium,
@@ -60,10 +69,11 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
       await controller.initialize();
     } catch (_) {
       await controller.dispose();
-      return;
+      return false;
     }
-    if (!mounted) { await controller.dispose(); return; }
+    if (!mounted) { await controller.dispose(); return false; }
     setState(() { _camera = controller; _cameraReady = true; _selectedCamera = index; });
+    return true;
   }
 
   @override
@@ -115,7 +125,7 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
                     value: i,
                     child: Text(_cameras[i].name, overflow: TextOverflow.ellipsis),
                   )),
-                  onChanged: (i) { if (i != null) _startCamera(i); },
+                  onChanged: (i) { if (i != null) _startCamera(i); }, // ignore return value
                 ),
               ),
 

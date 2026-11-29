@@ -1,6 +1,6 @@
 cask "learner-video-player" do
-  version "1.6.3"
-  sha256 "e53101bdc3ee998881efe3bf8c387e5f648100480996c170f98afe83c106368b"
+  version "1.6.4"
+  sha256 "737388db5758943ade0967e47cc5247f439c0629788d84a8b5a888c8858e8dc7"
 
   url "https://github.com/nixwins/learner-video-player/releases/download/v#{version}/LearnerVideoPlayer-#{version}-arm64.zip"
   name "Learner Video Player"

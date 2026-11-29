@@ -51,14 +51,27 @@ final shadowingOpenProvider = NotifierProvider<_ShadowingOpenNotifier, bool>(
 );
 
 class ShadowingNotifier extends AsyncNotifier<ShadowingState> {
-  final _stt = SpeechToText();
+  SpeechToText _stt = SpeechToText();
   bool _sttReady = false;
 
   @override
   Future<ShadowingState> build() async {
-    _sttReady = await _stt.initialize(onError: (_) {});
+    // STT is NOT initialized here — permissions may not be granted yet.
+    // Call initStt() after permissions are confirmed.
     ref.onDispose(() => _stt.cancel());
     return const ShadowingState();
+  }
+
+  /// Called from the panel after OS permissions have been granted.
+  Future<bool> initStt() async {
+    // Always create a fresh instance to avoid stale state from prior calls.
+    await _stt.cancel();
+    _stt = SpeechToText();
+    _sttReady = await _stt.initialize(
+      onError: (_) {},
+      debugLogging: false,
+    );
+    return _sttReady;
   }
 
   void setTarget(String text) {
@@ -79,8 +92,7 @@ class ShadowingNotifier extends AsyncNotifier<ShadowingState> {
     if (!_sttReady) {
       state = AsyncData(current.copyWith(
         phase: ShadowingPhase.result,
-        errorMessage:
-            'Speech recognition unavailable. Check System Preferences → Privacy → Speech Recognition.',
+        errorMessage: 'Microphone not available. Grant access in System Settings → Privacy → Microphone.',
       ));
       return;
     }
@@ -134,15 +146,22 @@ class ShadowingNotifier extends AsyncNotifier<ShadowingState> {
   }
 
   Future<void> reinitialize() async {
-    _sttReady = await _stt.initialize(onError: (_) {});
+    final ready = await initStt();
     final current = state.value ?? const ShadowingState();
-    state = AsyncData(current.copyWith(
-      phase: ShadowingPhase.idle,
-      liveTranscript: '',
-      scored: const [],
-      accuracy: 0.0,
-      errorMessage: null,
-    ));
+    if (!ready) {
+      state = AsyncData(current.copyWith(
+        phase: ShadowingPhase.result,
+        errorMessage: 'Microphone not available. Grant access in System Settings → Privacy → Microphone.',
+      ));
+    } else {
+      state = AsyncData(current.copyWith(
+        phase: ShadowingPhase.idle,
+        liveTranscript: '',
+        scored: const [],
+        accuracy: 0.0,
+        errorMessage: null,
+      ));
+    }
   }
 }
 
