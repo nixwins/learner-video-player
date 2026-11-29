@@ -1,5 +1,7 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:speech_to_text/speech_to_text.dart';
 import 'package:learner_video_player/features/shadowing/domain/accuracy_scorer.dart';
 
 enum ShadowingPhase { idle, listening, result }
@@ -51,33 +53,33 @@ final shadowingOpenProvider = NotifierProvider<_ShadowingOpenNotifier, bool>(
 );
 
 class ShadowingNotifier extends AsyncNotifier<ShadowingState> {
-  SpeechToText _stt = SpeechToText();
+  static const _stt = MethodChannel('dev.learner.stt');
+  static const _sttEvents = EventChannel('dev.learner.stt/events');
+
   bool _sttReady = false;
+  StreamSubscription<dynamic>? _eventSub;
 
   @override
   Future<ShadowingState> build() async {
-    // STT is NOT initialized here — permissions may not be granted yet.
-    // Call initStt() after permissions are confirmed.
-    ref.onDispose(() => _stt.cancel());
+    ref.onDispose(() {
+      _eventSub?.cancel();
+      _stt.invokeMethod('cancelListening').catchError((_) {});
+    });
     return const ShadowingState();
   }
 
-  /// Called from the panel after OS permissions have been granted.
   Future<bool> initStt() async {
-    // Always create a fresh instance to avoid stale state from prior calls.
-    await _stt.cancel();
-    _stt = SpeechToText();
-    _sttReady = await _stt.initialize(
-      onError: (_) {},
-      debugLogging: false,
-    );
+    try {
+      _sttReady = await _stt.invokeMethod<bool>('initialize') ?? false;
+    } catch (_) {
+      _sttReady = false;
+    }
     return _sttReady;
   }
 
   void setTarget(String text) {
     final current = state.value ?? const ShadowingState();
-    if (current.phase == ShadowingPhase.idle ||
-        current.phase == ShadowingPhase.result) {
+    if (current.phase == ShadowingPhase.idle || current.phase == ShadowingPhase.result) {
       state = AsyncData(current.copyWith(
         targetText: text,
         phase: ShadowingPhase.idle,
@@ -92,36 +94,64 @@ class ShadowingNotifier extends AsyncNotifier<ShadowingState> {
     if (!_sttReady) {
       state = AsyncData(current.copyWith(
         phase: ShadowingPhase.result,
-        errorMessage: 'Microphone not available. Grant access in System Settings → Privacy → Microphone.',
+        errorMessage: 'Speech recognition unavailable. Grant access in System Settings → Privacy → Microphone & Speech Recognition, then tap Try again.',
       ));
       return;
     }
+
     state = AsyncData(current.copyWith(
       phase: ShadowingPhase.listening,
       liveTranscript: '',
       scored: const [],
       errorMessage: null,
     ));
-    await _stt.listen(
-      onResult: (result) {
-        final transcript = result.recognizedWords;
-        final scored = scoreAccuracy(transcript, current.targetText);
+
+    await _eventSub?.cancel();
+    _eventSub = _sttEvents.receiveBroadcastStream().listen(
+      (event) {
+        final map = Map<String, dynamic>.from(event as Map);
+        if (map.containsKey('error')) {
+          final cur = state.value ?? const ShadowingState();
+          state = AsyncData(cur.copyWith(
+            phase: ShadowingPhase.result,
+            errorMessage: map['error'] as String?,
+          ));
+          return;
+        }
+        final transcript = (map['transcript'] as String?) ?? '';
+        final isFinal = (map['isFinal'] as bool?) ?? false;
+        final cur = state.value ?? const ShadowingState();
+        final scored = scoreAccuracy(transcript, cur.targetText);
         final acc = accuracyScore(scored);
-        state = AsyncData(
-          (state.value ?? const ShadowingState()).copyWith(
-            liveTranscript: transcript,
-            scored: scored,
-            accuracy: acc,
-          ),
-        );
+        state = AsyncData(cur.copyWith(
+          liveTranscript: transcript,
+          scored: scored,
+          accuracy: acc,
+          phase: isFinal ? ShadowingPhase.result : ShadowingPhase.listening,
+        ));
       },
-      localeId: 'en_US',
-      listenMode: ListenMode.dictation,
+      onError: (e) {
+        final cur = state.value ?? const ShadowingState();
+        state = AsyncData(cur.copyWith(
+          phase: ShadowingPhase.result,
+          errorMessage: e.toString(),
+        ));
+      },
     );
+
+    try {
+      await _stt.invokeMethod('startListening', {'locale': 'en-US'});
+    } on PlatformException catch (e) {
+      await _eventSub?.cancel();
+      state = AsyncData((state.value ?? const ShadowingState()).copyWith(
+        phase: ShadowingPhase.result,
+        errorMessage: e.message,
+      ));
+    }
   }
 
   Future<void> stopListening() async {
-    await _stt.stop();
+    await _stt.invokeMethod('stopListening').catchError((_) {});
     final current = state.value ?? const ShadowingState();
     state = AsyncData(current.copyWith(phase: ShadowingPhase.result));
   }
@@ -138,9 +168,10 @@ class ShadowingNotifier extends AsyncNotifier<ShadowingState> {
   }
 
   Future<void> cancelListening() async {
-    if (state.value?.phase == ShadowingPhase.listening) {
-      await _stt.cancel();
-      final current = state.value ?? const ShadowingState();
+    await _stt.invokeMethod('cancelListening').catchError((_) {});
+    await _eventSub?.cancel();
+    final current = state.value ?? const ShadowingState();
+    if (current.phase == ShadowingPhase.listening) {
       state = AsyncData(current.copyWith(phase: ShadowingPhase.idle));
     }
   }
@@ -151,7 +182,7 @@ class ShadowingNotifier extends AsyncNotifier<ShadowingState> {
     if (!ready) {
       state = AsyncData(current.copyWith(
         phase: ShadowingPhase.result,
-        errorMessage: 'Microphone not available. Grant access in System Settings → Privacy → Microphone.',
+        errorMessage: 'Speech recognition unavailable. Grant access in System Settings → Privacy → Microphone & Speech Recognition.',
       ));
     } else {
       state = AsyncData(current.copyWith(

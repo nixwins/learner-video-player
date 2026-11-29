@@ -281,6 +281,7 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: OutlinedButton.icon(
                   onPressed: () async {
+                    try { await _permChannel.invokeMethod<void>('requestAll'); } catch (_) {}
                     await notifier.reinitialize();
                   },
                   icon: const Icon(Icons.refresh_rounded, size: 16),
