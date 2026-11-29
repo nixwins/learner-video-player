@@ -4,10 +4,13 @@ A desktop video player for people who learn English by watching movies and serie
 
 **Click any word in the subtitles → the video pauses → a Google Translate panel slides in on the right, inside the same window, with that word translated into your language.**
 
+**Press R → the shadowing panel opens → say the sentence out loud → see your score word by word.**
+
 ![A short demo: open a YouTube link, click a word, translate it, save the sentence, play it again from the saved list](docs/images/demo.gif)
 
-- Plays `mp4`, `mov` and `avi` files, and **YouTube links** (with English subtitles)
+- Plays `mp4`, `mkv`, `mov` and `avi` files, and **YouTube links** (with English subtitles)
 - Every subtitle word is clickable; translate a word or the whole sentence, replay the sentence
+- **Shadowing mode** (press **R**): split-screen camera preview + on-device speech recognition + word-level accuracy score
 - **Save a sentence with its video fragment**: on your own computer (a list you can browse and replay) or to a FreqApp server
 - Jump back and forward 10 seconds, or to the previous / next sentence
 - Pick the audio track and the subtitles, or load your own `.srt` file
@@ -21,7 +24,7 @@ Works on **macOS**. The ready-made app is built for Macs with an Apple chip (M1 
 
 - [Install](#install): one Homebrew command, or a `.dmg` file
 - [Update](#update) and [Uninstall](#uninstall)
-- [Quick tour](#quick-tour): a short guide with screenshots
+- [Quick tour](#quick-tour): a short guide with screenshots (includes [Shadowing mode](#8-shadowing-mode))
 - Build from source: [what you need](#1-build-from-source-what-you-need), [install the tools](#2-build-from-source-install-the-tools), [download and start](#3-build-from-source-download-and-start-the-app)
 - [How to use it (details)](#4-how-to-use-it-details)
 - [Troubleshooting](#5-troubleshooting)
@@ -219,6 +222,22 @@ Click the **bookmarks icon**. Your saved sentences appear on the right, newest f
 ![The list of saved sentences](docs/images/6_list.png)
 
 ![A saved fragment playing with its sentence as a subtitle](docs/images/7_clip.jpg)
+
+### 8. Shadowing mode
+
+Press **R** (or click the **mic icon** in the control bar) to open the shadowing panel.
+
+The panel shows your camera on the left side of the screen. When a subtitle appears, the sentence is shown in the panel under **Say:**. Tap the round mic button, say the sentence out loud, then tap it again to stop.
+
+The app uses Apple's on-device speech recognition (macOS 13+). No internet needed, nothing extra to install.
+
+After you stop, every word turns **green** (matched) or **red** (missed), and your score is shown as a percentage. Tap **Try again** to record again, or wait for the next subtitle.
+
+The video pauses automatically while you are recording and resumes when you stop.
+
+**First time only:** macOS will ask for permission to use the microphone, camera and speech recognition. Click **Allow** for each.
+
+> **R** toggles the panel. **Esc** closes it.
 
 ### 7. Settings
 
@@ -461,7 +480,8 @@ Click the **translate** button (the one with the two letters) in the control bar
 | `Space` | Play / pause |
 | `←` / `→` | Back / forward 10 seconds |
 | `Shift` + `←` / `→` | Previous / next subtitle sentence |
-| `Esc` | Close the translation panel |
+| `R` | Open / close shadowing panel |
+| `Esc` | Close any open panel |
 
 ### Not supported yet
 
@@ -540,6 +560,12 @@ It needs an internet connection. Check it and press **Retry**.
 **Clicking a word does nothing**
 Subtitles in the video may be picture-based. Switch to another subtitle track or load an `.srt` file.
 
+**Shadowing panel: "Speech recognition unavailable"**
+Open **System Settings → Privacy & Security → Speech Recognition** and make sure LearnerVideoPlayer is allowed. Then restart the app.
+
+**Shadowing panel: camera shows as black or "Camera unavailable"**
+Open **System Settings → Privacy & Security → Camera** and allow LearnerVideoPlayer. If no camera is connected, the placeholder is shown and the rest of the panel works normally.
+
 **Anything else**
 Run the app with `flutter run -d macos` and look at the messages in the Terminal. Copy them into a new issue at <https://github.com/nixwins/learner-video-player/issues>.
 
@@ -581,6 +607,9 @@ lib/
                    FreqAppApi, SqliteSentenceLibrary, FfmpegClipCutter (data);
                    Save button, saved-sentences panel (presentation)
     settings/      SettingsRepository (domain) ← PrefsSettingsRepository (data); native language
+    shadowing/     scoreAccuracy, accuracyScore, ScoredWord (domain);
+                   ShadowingNotifier, ShadowingState, ShadowingPhase (presentation providers);
+                   ShadowingPanel with camera preview and word-level results (presentation)
   main.dart        composition root: the only place that wires concrete implementations
 ```
 
@@ -591,13 +620,15 @@ lib/
 | `media_kit` (libmpv) | Playback, audio tracks, subtitle tracks and the text of the current subtitle |
 | `webview_flutter` | The translation panel (embedded web view) |
 | `flutter_riverpod` | State management and dependency injection |
+| `speech_to_text` | On-device speech recognition via Apple SFSpeechRecognizer (shadowing mode) |
+| `camera` | Camera preview in the shadowing panel |
 | `shared_preferences` | Remembering the chosen language, the save destination and the server settings |
 | `sqflite_common_ffi` | The SQLite list of sentences saved on this computer (`sqlite_sentence_library.dart`) |
 | `path_provider` | Finding the app's data folder |
 | `file_selector` | Open-file dialogs |
 | `desktop_drop` | Drag and drop |
 | `http` | Sending sentences to the FreqApp API (one file, `freqapp_api.dart`) |
-| `ffmpeg` (external program) | Cuts the video fragment of a sentence; used in one file, `ffmpeg_clip_cutter.dart` |
+| `ffmpeg` (external program) | Cuts the video fragment of a sentence; also extracts embedded subtitles from MKV files |
 | `yt-dlp` (external program) | Downloads YouTube videos and subtitles; used in one file, `ytdlp_video_resolver.dart` |
 
 Each third-party library is used in exactly one file (or one thin layer), so it can be replaced without touching the UI.
