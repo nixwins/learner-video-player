@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:camera/camera.dart';
+import 'package:camera_macos/camera_macos.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,10 +18,9 @@ class ShadowingPanel extends ConsumerStatefulWidget {
 }
 
 class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
-  List<CameraDescription> _cameras = [];
-  int _selectedCamera = 0;
-  CameraController? _camera;
-  bool _cameraReady = false;
+  List<CameraMacOSDevice> _cameras = [];
+  String? _selectedDeviceId;
+  CameraMacOSController? _cameraController;
 
   static const _permChannel = MethodChannel('dev.learner.permissions');
 
@@ -35,51 +34,37 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
     try {
       await _permChannel.invokeMethod<void>('requestAll');
     } catch (_) {}
-    // Init STT AFTER permissions are granted (fresh SpeechToText instance).
     await ref.read(shadowingProvider.notifier).initStt();
     await _loadCameras();
   }
 
   Future<void> _loadCameras() async {
     try {
-      final cameras = await availableCameras();
+      final devices = await CameraMacOS.instance.listDevices(
+        deviceType: CameraMacOSDeviceType.video,
+      );
       if (!mounted) return;
-      setState(() => _cameras = cameras);
-      // Try each camera until one initializes successfully.
-      for (var i = 0; i < cameras.length; i++) {
-        final ok = await _startCamera(i);
-        if (ok) break;
-      }
+      setState(() {
+        _cameras = devices;
+        _selectedDeviceId = devices.isNotEmpty ? devices.first.deviceId : null;
+      });
     } catch (_) {}
   }
 
-  /// Returns true if the camera at [index] initialized successfully.
-  Future<bool> _startCamera(int index) async {
-    final old = _camera;
-    if (mounted) setState(() { _cameraReady = false; _camera = null; });
-    await old?.dispose();
+  void _onCameraInitialized(CameraMacOSController controller) {
+    if (!mounted) return;
+    setState(() => _cameraController = controller);
+  }
 
-    if (index >= _cameras.length) return false;
-    final controller = CameraController(
-      _cameras[index],
-      ResolutionPreset.medium,
-      enableAudio: false,
-    );
-    try {
-      await controller.initialize();
-    } catch (_) {
-      await controller.dispose();
-      return false;
-    }
-    if (!mounted) { await controller.dispose(); return false; }
-    setState(() { _camera = controller; _cameraReady = true; _selectedCamera = index; });
-    return true;
+  Widget _onCameraDestroyed() {
+    if (mounted) setState(() => _cameraController = null);
+    return const ColoredBox(color: Colors.black, child: SizedBox.expand());
   }
 
   @override
   void dispose() {
     ref.read(shadowingProvider.notifier).cancelListening();
-    _camera?.dispose();
+    _cameraController?.destroy();
     super.dispose();
   }
 
@@ -115,25 +100,45 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
             if (_cameras.length > 1)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: DropdownButton<int>(
-                  value: _selectedCamera,
+                child: DropdownButton<String>(
+                  value: _selectedDeviceId,
                   isExpanded: true,
                   dropdownColor: AppColors.surface,
                   style: const TextStyle(color: Colors.white70, fontSize: 13),
                   underline: const SizedBox(),
-                  items: List.generate(_cameras.length, (i) => DropdownMenuItem(
-                    value: i,
-                    child: Text(_cameras[i].name, overflow: TextOverflow.ellipsis),
-                  )),
-                  onChanged: (i) { if (i != null) _startCamera(i); }, // ignore return value
+                  items: _cameras.map((d) => DropdownMenuItem(
+                    value: d.deviceId,
+                    child: Text(d.localizedName ?? d.deviceId, overflow: TextOverflow.ellipsis),
+                  )).toList(),
+                  onChanged: (id) {
+                    if (id != null && id != _selectedDeviceId) {
+                      setState(() {
+                        _selectedDeviceId = id;
+                        _cameraController = null;
+                      });
+                    }
+                  },
                 ),
               ),
 
             // Camera preview
-            if (_cameraReady && _camera != null)
+            if (_selectedDeviceId != null)
               AspectRatio(
                 aspectRatio: 16 / 9,
-                child: CameraPreview(_camera!),
+                child: CameraMacOSView(
+                  key: ValueKey(_selectedDeviceId),
+                  deviceId: _selectedDeviceId,
+                  fit: BoxFit.cover,
+                  cameraMode: CameraMacOSMode.photo,
+                  onCameraInizialized: _onCameraInitialized,
+                  onCameraDestroyed: _onCameraDestroyed,
+                  onCameraLoading: (_) => const ColoredBox(
+                    color: Colors.black,
+                    child: Center(
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                ),
               )
             else
               Container(
