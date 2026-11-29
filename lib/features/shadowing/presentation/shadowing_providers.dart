@@ -132,6 +132,18 @@ class ShadowingNotifier extends AsyncNotifier<ShadowingState> {
       state = AsyncData(current.copyWith(phase: ShadowingPhase.idle));
     }
   }
+
+  Future<void> reinitialize() async {
+    _sttReady = await _stt.initialize(onError: (_) {});
+    final current = state.value ?? const ShadowingState();
+    state = AsyncData(current.copyWith(
+      phase: ShadowingPhase.idle,
+      liveTranscript: '',
+      scored: const [],
+      accuracy: 0.0,
+      errorMessage: null,
+    ));
+  }
 }
 
 final shadowingProvider = AsyncNotifierProvider<ShadowingNotifier, ShadowingState>(

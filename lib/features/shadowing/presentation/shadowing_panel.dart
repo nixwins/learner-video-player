@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,26 +17,43 @@ class ShadowingPanel extends ConsumerStatefulWidget {
 }
 
 class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
+  List<CameraDescription> _cameras = [];
+  int _selectedCamera = 0;
   CameraController? _camera;
   bool _cameraReady = false;
 
   @override
   void initState() {
     super.initState();
-    _initCamera();
+    _loadCameras();
   }
 
-  Future<void> _initCamera() async {
+  Future<void> _loadCameras() async {
     final cameras = await availableCameras();
-    if (cameras.isEmpty || !mounted) return;
+    if (!mounted) return;
+    setState(() => _cameras = cameras);
+    if (cameras.isNotEmpty) await _startCamera(0);
+  }
+
+  Future<void> _startCamera(int index) async {
+    final old = _camera;
+    setState(() { _cameraReady = false; _camera = null; });
+    await old?.dispose();
+
+    if (index >= _cameras.length) return;
     final controller = CameraController(
-      cameras.first,
+      _cameras[index],
       ResolutionPreset.medium,
       enableAudio: false,
     );
-    await controller.initialize();
+    try {
+      await controller.initialize();
+    } catch (_) {
+      await controller.dispose();
+      return;
+    }
     if (!mounted) { await controller.dispose(); return; }
-    setState(() { _camera = controller; _cameraReady = true; });
+    setState(() { _camera = controller; _cameraReady = true; _selectedCamera = index; });
   }
 
   @override
@@ -42,6 +61,10 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
     ref.read(shadowingProvider.notifier).cancelListening();
     _camera?.dispose();
     super.dispose();
+  }
+
+  void _openSystemSettings(String pref) {
+    Process.run('open', ['x-apple.systempreferences:com.apple.preference.security?$pref']);
   }
 
   @override
@@ -56,6 +79,7 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // Header
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
               child: Row(children: [
@@ -66,6 +90,26 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
                 IconButton(icon: const Icon(Icons.close_rounded), onPressed: widget.onClose),
               ]),
             ),
+
+            // Camera picker (shown when ≥2 cameras)
+            if (_cameras.length > 1)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: DropdownButton<int>(
+                  value: _selectedCamera,
+                  isExpanded: true,
+                  dropdownColor: AppColors.surface,
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                  underline: const SizedBox(),
+                  items: List.generate(_cameras.length, (i) => DropdownMenuItem(
+                    value: i,
+                    child: Text(_cameras[i].name, overflow: TextOverflow.ellipsis),
+                  )),
+                  onChanged: (i) { if (i != null) _startCamera(i); },
+                ),
+              ),
+
+            // Camera preview
             if (_cameraReady && _camera != null)
               AspectRatio(
                 aspectRatio: 16 / 9,
@@ -76,9 +120,23 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
                 height: 110,
                 color: Colors.black,
                 alignment: Alignment.center,
-                child: const Text('Camera unavailable', style: TextStyle(color: Colors.white38, fontSize: 12)),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Camera unavailable', style: TextStyle(color: Colors.white38, fontSize: 12)),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: () => _openSystemSettings('Privacy_Camera'),
+                      icon: const Icon(Icons.settings_outlined, size: 14),
+                      label: const Text('Allow in System Settings', style: TextStyle(fontSize: 12)),
+                    ),
+                  ],
+                ),
               ),
+
             const SizedBox(height: 16),
+
+            // Target text
             if (state.targetText.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -94,6 +152,8 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
                   ],
                 ),
               ),
+
+            // Live transcript
             if (state.liveTranscript.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -102,7 +162,10 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
                   style: const TextStyle(color: Colors.white54, fontSize: 14, fontStyle: FontStyle.italic),
                 ),
               ),
+
             const SizedBox(height: 20),
+
+            // Mic button
             Center(
               child: GestureDetector(
                 onTap: isListening
@@ -139,15 +202,27 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
                 style: const TextStyle(color: Colors.white38, fontSize: 11),
               ),
             ),
+
             const SizedBox(height: 16),
+
+            // Result / error
             if (state.phase == ShadowingPhase.result) ...[
-              if (state.errorMessage != null)
+              if (state.errorMessage != null) ...[
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Text(state.errorMessage!,
                       style: const TextStyle(color: Colors.redAccent, fontSize: 13)),
-                )
-              else ...[
+                ),
+                const SizedBox(height: 10),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: OutlinedButton.icon(
+                    onPressed: () => _openSystemSettings('Privacy_SpeechRecognition'),
+                    icon: const Icon(Icons.settings_outlined, size: 16),
+                    label: const Text('Open System Settings'),
+                  ),
+                ),
+              ] else ...[
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: _ColoredWords(words: state.scored),
@@ -180,12 +255,15 @@ class _ShadowingPanelState extends ConsumerState<ShadowingPanel> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: OutlinedButton.icon(
-                  onPressed: notifier.reset,
+                  onPressed: () async {
+                    await notifier.reinitialize();
+                  },
                   icon: const Icon(Icons.refresh_rounded, size: 16),
                   label: const Text('Try again'),
                 ),
               ),
             ],
+
             const SizedBox(height: 20),
           ],
         ),
